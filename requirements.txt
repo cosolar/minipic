@@ -1,0 +1,23 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy[asyncio]>=2.0
+asyncmy>=0.2.9
+aioboto3>=13.0
+# 代码直接 import botocore（Config / ClientError），显式声明而非依赖 aioboto3 传递
+botocore>=1.34
+pydantic>=2.7
+pydantic-settings>=2.2
+python-multipart>=0.0.9
+Pillow>=10.0
+# 图片处理主引擎（需系统 libvips：Debian/Ubuntu 安装 libvips42）；不可用时自动回退 Pillow
+pyvips>=3.0
+# PNG 调色板量化/压缩引擎（pngquant 同款 libimagequant），图片工坊 PNG 输出使用
+imagequant>=1.1
+PyJWT>=2.8
+bcrypt>=4.1
+arrow>=1.3
+anyio>=4.0
+aiosqlite>=0.19
+alembic>=1.13
+tenacity>=8.0
+httpx>=0.27

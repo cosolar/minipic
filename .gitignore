@@ -1,0 +1,37 @@
+/.venv/
+.idea/
+
+# 环境变量与密钥（含真实凭据，禁止提交到版本库）
+.env
+.env.*
+!.env.example
+
+# SQLite 本地数据库文件（开发/测试用）
+*.db
+*.sqlite
+*.sqlite3
+# 本地数据库备份（可能包含真实凭据与用户数据）
+minipic.db.bak-*
+
+# 本地工作区记录
+.workbuddy/
+
+# Python 缓存与编译产物
+__pycache__/
+*.pyc
+*.pyo
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# 前端依赖与构建产物（由 cd front && npm run build 生成，不入库）
+node_modules/
+front/dist/
+app/static/
+
+# 桌面端构建产物与签名私钥
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+*.key

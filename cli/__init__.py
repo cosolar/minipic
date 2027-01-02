@@ -1,0 +1,1 @@
+"""MiniPic CLI 包。"""

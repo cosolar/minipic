@@ -1,0 +1,113 @@
+# MiniPic + MySQL + RustFS 一键启动
+#
+# 使用方式：
+#   1. cp .env.example .env，按注释填写 MySQL / JWT / 管理员 / 网关 / RustFS 凭据
+#   2. docker compose up -d --build
+#   3. 打开 http://localhost:9988，用 INIT_ADMIN_USERNAME / INIT_ADMIN_PASSWORD 登录
+#
+# 说明：
+#   - 首次启动会用 .env 中的 MYSQL_*、RUSTFS_* 初始化默认配置；
+#     之后存储连接与业务配置都可在前端「系统设置」中修改并即时生效。
+#   - 数据卷：mysql-data（元数据）、rustfs-data（对象存储）。
+#   - RustFS 控制台：http://localhost:9001（账号密码为 RUSTFS_ACCESS_KEY / RUSTFS_SECRET_KEY）。
+
+services:
+  app:
+    build: .
+    image: minipic:latest
+    container_name: minipic
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-9988}:9988"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "9988"
+      AUTO_OPEN_BROWSER: "false"
+      SCHEDULER_ENABLED: "${SCHEDULER_ENABLED:-true}"
+      # 容器内固定使用 MySQL 服务名（覆盖 .env 中可能存在的 DB_TYPE=sqlite）
+      DB_TYPE: "mysql"
+      MYSQL_HOST: "mysql"
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-rustfs}"
+      MYSQL_USER: "${MYSQL_USER:-rustfs}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD}"
+      # 首次启动时写入 storage_settings 的 RustFS 种子配置（指向容器内 RustFS）
+      RUSTFS_ENDPOINT_URL: "http://rustfs:9000"
+      RUSTFS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY_ID}"
+      RUSTFS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_ACCESS_KEY}"
+      RUSTFS_REGION_NAME: "${RUSTFS_REGION_NAME:-us-east-1}"
+      RUSTFS_ACL: "${RUSTFS_ACL:-public-read}"
+      RUSTFS_OUTPUT_URL_PATTERN: "${RUSTFS_OUTPUT_URL_PATTERN:-http://localhost:9000/{RUSTFS_BUCKET_NAME}/{path}}"
+      RUSTFS_UPLOAD_PATH_PATTERN: "${RUSTFS_UPLOAD_PATH_PATTERN:-{year}/{stamp}.{extName}}"
+      JWT_SECRET: "${JWT_SECRET}"
+      INIT_ADMIN_USERNAME: "${INIT_ADMIN_USERNAME:-admin}"
+      INIT_ADMIN_PASSWORD: "${INIT_ADMIN_PASSWORD}"
+      GATEWAY_ACCESS_KEY_ID: "${GATEWAY_ACCESS_KEY_ID}"
+      GATEWAY_SECRET_ACCESS_KEY: "${GATEWAY_SECRET_ACCESS_KEY}"
+      TRUST_PROXY_HEADERS: "${TRUST_PROXY_HEADERS:-false}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9988/healthz', timeout=3).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  mysql:
+    image: mysql:8.4
+    container_name: minipic-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-rustfs}"
+      MYSQL_USER: "${MYSQL_USER:-rustfs}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?请在 .env 中设置 MYSQL_PASSWORD}"
+      TZ: "Asia/Shanghai"
+    command:
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_unicode_ci"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: minipic-rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_VOLUMES: "/data"
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: "${RUSTFS_ACCESS_KEY_ID}"
+      RUSTFS_SECRET_KEY: "${RUSTFS_SECRET_ACCESS_KEY}"
+      RUSTFS_OBS_LOGGER_LEVEL: "error"
+    ports:
+      - "${RUSTFS_API_PORT:-9000}:9000"
+      - "${RUSTFS_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  mysql-data:
+  rustfs-data:

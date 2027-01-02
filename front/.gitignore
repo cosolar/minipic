@@ -1,0 +1,4 @@
+/.atomcode/
+/node_modules/
+/dist/
+.idea

@@ -1,0 +1,88 @@
+name: Publish desktop app
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: |
+            front/package-lock.json
+            desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: front
+        run: npm ci --no-audit --no-fund
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Resolve release tag from app version
+        id: release
+        shell: pwsh
+        run: |
+          $config = Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          "tag=v$($config.version)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      # 构建 Windows NSIS 安装包，签名更新产物并生成 latest.json 后发布到 GitHub Releases。
+      # 自动更新签名由仓库 Secrets 中的 TAURI_SIGNING_PRIVATE_KEY 提供（对应 tauri.conf.json 的 pubkey）。
+      - name: Build and publish desktop release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          tagName: ${{ steps.release.outputs.tag }}
+          releaseName: MiniPic ${{ steps.release.outputs.tag }}
+          releaseBody: |
+            本次发布同时提供 Docker 镜像与 Windows 桌面端。
+
+            ### 下载与安装
+
+            - **Windows 桌面端**：下载下方 Assets 中的 NSIS 安装包（x64，当前用户安装，支持托盘、全局快捷键上传剪贴板图片与自动更新）
+            - **Docker 镜像**：`minimscn/minipic:${{ steps.release.outputs.tag }}`（同时更新 `latest`），前后端合一，默认端口 `9988`
+
+              ```bash
+              docker run -d --name minipic -p 9988:9988 -v minipic-data:/data minimscn/minipic:latest
+              ```
+
+            ### 主要特性
+
+            - 自托管图床：S3 兼容对象存储、多用户与个人专属存储桶、配额、回收站、相册收藏
+            - 图片处理：自动派生、图片工坊（在线压缩 / 转格式 / 缩放）、图片代理
+            - 图片短链、API Token 与开放 API、S3 兼容网关（SigV4）
+            - 工作台数据洞察、操作审计、告警通知、Prometheus 指标
+            - 自定义站点信息、主题与 HTML 页脚
+
+            完整变更见 [CHANGELOG.md](https://github.com/cosolar/minipic/blob/main/CHANGELOG.md)。
+          releaseDraft: false
+          prerelease: false
+          updaterJsonPreferNsis: true
+
+      # 同步发布到 GitCode Releases，供国内用户快速更新
+      - name: Publish to GitCode
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+        run: node scripts/publish-gitcode.mjs

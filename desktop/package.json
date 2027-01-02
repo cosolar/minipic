@@ -1,0 +1,14 @@
+{
+  "name": "minipic-desktop",
+  "private": true,
+  "version": "2027.1.5",
+  "description": "MiniPic desktop client (Tauri 2 + Vue 3)",
+  "scripts": {
+    "dev": "npm --prefix ../front run dev",
+    "build": "npm --prefix ../front run build:desktop",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
